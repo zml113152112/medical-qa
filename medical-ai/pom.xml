@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!--
+      medical-ai 后端多模块父工程（IDEA 直接打开本目录即可识别为 Maven 多模块工程）
+      ├── medical-ai-common             公共基础：统一返回/异常、鉴权拦截与 Redis 令牌解析、安全审核、工具类
+      ├── medical-ai-entity             数据模型：entity（@TableName 实体）/ dto / vo / KnowledgeCandidate（固定内容集中维护）
+      ├── medical-ai-dubbo              Dubbo 契约与维护：跨模块 RPC 接口 + 版本/超时常量 + 契约测试
+      ├── medical-ai-admin-service      管理后台服务（8081）：登录认证/系统信息/管理端反馈审核
+      ├── medical-ai-mini-service       小程序服务（8082）：AI 问答/会话/反馈提交；Dubbo 消费知识召回
+      ├── medical-ai-knowledge-service  知识库服务（8083）：知识库全部域能力；Dubbo 暴露 RAG 召回
+      └── medical-qa-gateway            统一网关（WebFlux）：登录保护/角色权限校验/Nacos 服务发现与配置
+      各服务以本 pom 为 parent，统一继承依赖版本（Spring Cloud / Spring Cloud Alibaba / Dubbo / MyBatis-Plus）。
+    -->
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.5.6</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.medical</groupId>
+    <artifactId>medical-ai</artifactId>
+    <version>1.0.0</version>
+    <packaging>pom</packaging>
+    <name>medical-ai</name>
+    <description>医疗健康知识问答系统 · medical-ai 后端多模块工程（common / entity / dubbo / admin-service / mini-service / knowledge-service / medical-qa-gateway）</description>
+
+    <modules>
+        <module>medical-ai-common</module>
+        <module>medical-ai-entity</module>
+        <module>medical-ai-dubbo</module>
+        <module>medical-ai-admin-service</module>
+        <module>medical-ai-mini-service</module>
+        <module>medical-ai-knowledge-service</module>
+        <module>medical-qa-gateway</module>
+    </modules>
+
+    <properties>
+        <java.version>21</java.version>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <mybatis-plus.version>3.5.12</mybatis-plus.version>
+        <springdoc.version>2.8.13</springdoc.version>
+        <spring-cloud.version>2025.0.0</spring-cloud.version>
+        <spring-cloud-alibaba.version>2025.0.0.0</spring-cloud-alibaba.version>
+        <!-- 跨模块调用统一走 Apache Dubbo 3.3.x（注册中心复用 Nacos 3.0.3） -->
+        <dubbo.version>3.3.8</dubbo.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- Spring Cloud -->
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- Spring Cloud Alibaba（Nacos 3.0.3 客户端） -->
+            <dependency>
+                <groupId>com.alibaba.cloud</groupId>
+                <artifactId>spring-cloud-alibaba-dependencies</artifactId>
+                <version>${spring-cloud-alibaba.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!--
+              Apache Dubbo 3.3.8：只显式管理用到的 starter，不导入 dubbo-bom
+              （dubbo-bom 会连带管理 Spring 5 / 旧版三方依赖，覆盖 Boot 3.5 的 Spring 6 版本）
+            -->
+            <dependency>
+                <groupId>org.apache.dubbo</groupId>
+                <artifactId>dubbo-spring-boot-starter</artifactId>
+                <version>${dubbo.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.dubbo</groupId>
+                <artifactId>dubbo-nacos-spring-boot-starter</artifactId>
+                <version>${dubbo.version}</version>
+            </dependency>
+            <!-- 工程内部模块 -->
+            <dependency>
+                <groupId>com.medical</groupId>
+                <artifactId>medical-ai-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.medical</groupId>
+                <artifactId>medical-ai-entity</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.medical</groupId>
+                <artifactId>medical-ai-dubbo</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <!--
+          Lombok：编译期生成 getter/setter/构造器/日志字段等样板代码，不进入运行时依赖。
+          版本由 spring-boot-dependencies 统一管理（1.18.x，支持 JDK 21）。
+        -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+            <optional>true</optional>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <configuration>
+                        <release>21</release>
+                        <encoding>UTF-8</encoding>
+                        <!-- 显式启用注解处理（Lombok 与 spring-boot-configuration-processor 均依赖编译期处理器） -->
+                        <proc>full</proc>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <configuration>
+                        <argLine>-Dfile.encoding=UTF-8</argLine>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>

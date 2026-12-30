@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.medical</groupId>
+        <artifactId>medical-ai</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>medical-ai-dubbo</artifactId>
+    <packaging>jar</packaging>
+    <name>medical-ai-dubbo</name>
+    <description>Dubbo 契约与维护模块：集中维护跨模块 RPC 接口（com.medical.dubbo.api）、版本/超时/重试常量（DubboConstants）与契约兼容性测试；服务提供方/消费方均依赖本模块</description>
+
+    <dependencies>
+        <!-- RPC 入参/出参模型（KnowledgeCandidate 等） -->
+        <dependency>
+            <groupId>com.medical</groupId>
+            <artifactId>medical-ai-entity</artifactId>
+        </dependency>
+        <!-- 契约测试（接口签名 / 可序列化 / 常量稳定性） -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.medical.mapper.SysUserMapper">
+
+    <!-- 各角色下的用户数（角色列表统计，避免逐角色 count） -->
+    <select id="countUsersByRole" resultType="com.medical.mapper.SysUserMapper$RoleUserCount">
+        SELECT role_id, COUNT(*) AS user_count
+        FROM sys_user
+        WHERE role_id IS NOT NULL
+        GROUP BY role_id
+    </select>
+
+</mapper>

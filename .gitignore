@@ -1,0 +1,49 @@
+# ===== 凭据与本地环境（严禁提交） =====
+.env
+.env.local
+.env.*.local
+**/.env
+!.env.example
+!**/.env.example
+local-ci/credentials.txt
+local-ci/git-credentials
+*.pem
+*.key
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+
+# ===== 运行时数据、依赖与构建产物 =====
+bin/
+data/
+app/
+reports/
+auto-deploy/
+ci-workspace/
+logs/
+*.log
+node_modules/
+dist/
+target/
+__pycache__/
+*.pyc
+*.jar
+*.war
+*.zip
+*.tar.gz
+*.gz
+local-ci/data/
+
+# ===== IDE 与本地工具私有配置 =====
+.idea/
+.vscode/
+*.iml
+project.private.config.json
+.DS_Store
+Thumbs.db
+
+# ===== 截图与临时产物 =====
+*-shot.png
+admin-shot*.png
+h5-shot.png

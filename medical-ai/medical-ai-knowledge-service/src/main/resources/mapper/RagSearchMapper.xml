@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.medical.mapper.RagSearchMapper">
+
+    <!-- 第三阶段混合检索 SQL（PostgreSQL 16 + pgvector + pg_trgm），两路召回均经 v_rag_eligible_chunks 白名单过滤 -->
+
+    <!-- 词法召回：pg_trgm 相似度 + ILIKE 子串（中文无需分词器） -->
+    <select id="lexicalSearch" resultType="com.medical.mapper.RagSearchMapper$RagHit">
+        SELECT chunk_id, document_id, chunk_title, content, document_title, source, publisher,
+               version, source_page, section_path,
+               GREATEST(similarity(content, #{question}), similarity(COALESCE(chunk_title, ''), #{question}),
+               CASE WHEN content ILIKE CONCAT('%', #{keyword}, '%') OR chunk_title ILIKE CONCAT('%', #{keyword}, '%')
+               THEN 0.5 ELSE 0 END) AS lexical_score
+        FROM v_rag_eligible_chunks
+        WHERE content ILIKE CONCAT('%', #{keyword}, '%')
+           OR chunk_title ILIKE CONCAT('%', #{keyword}, '%')
+           OR similarity(content, #{question}) &gt; #{threshold}
+        ORDER BY lexical_score DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 向量召回：HNSW 余弦距离排序，INNER JOIN 白名单视图保证合规 -->
+    <select id="vectorSearch" resultType="com.medical.mapper.RagSearchMapper$RagHit">
+        SELECT c.id AS chunk_id, c.document_id, c.title AS chunk_title, c.content,
+               v.document_title, v.source, v.publisher, v.version, v.source_page, v.section_path,
+               1 - (c.embedding &lt;=&gt; #{qv, typeHandler=com.medical.common.VectorStringTypeHandler}::vector(${dimension})) AS vector_score
+        FROM medical_chunk c
+        INNER JOIN v_rag_eligible_chunks v ON v.chunk_id = c.id
+        WHERE c.embedding IS NOT NULL
+        ORDER BY c.embedding &lt;=&gt; #{qv, typeHandler=com.medical.common.VectorStringTypeHandler}::vector(${dimension})
+        LIMIT #{limit}
+    </select>
+
+</mapper>

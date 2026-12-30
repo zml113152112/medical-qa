@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.medical.mapper.MedicalDocumentMapper">
+
+    <!-- 按分类汇总文档数（分类树节点文档计数，避免 N+1） -->
+    <select id="countByCategory" resultType="com.medical.mapper.MedicalDocumentMapper$CategoryCount">
+        SELECT category_id, COUNT(*) AS document_count
+        FROM medical_document
+        WHERE category_id IS NOT NULL
+        <if test="publicOnly">
+            AND status = 'PUBLISHED'
+            AND review_status = 'APPROVED'
+        </if>
+        GROUP BY category_id
+    </select>
+
+    <!-- 统计看板聚合：一次查询返回文档总量/已发布/待审/解析中/解析失败/即将过期 -->
+    <select id="dashboardStats" resultType="com.medical.mapper.MedicalDocumentMapper$DashboardStats">
+        SELECT COUNT(*) AS document_total,
+               COUNT(*) FILTER (WHERE status = 'PUBLISHED') AS published_total,
+               COUNT(*) FILTER (WHERE review_status = 'PENDING') AS pending_review_total,
+               COUNT(*) FILTER (WHERE parse_status IN ('PENDING', 'PARSING')) AS parsing_total,
+               COUNT(*) FILTER (WHERE parse_status = 'FAILED') AS parse_failed_total,
+               COUNT(*) FILTER (WHERE expire_date IS NOT NULL AND expire_date BETWEEN #{today} AND #{expiringUntil}) AS expiring_soon_total
+        FROM medical_document
+    </select>
+
+</mapper>

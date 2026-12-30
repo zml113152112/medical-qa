@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.medical.mapper.QaMessageMapper">
+
+    <!-- Token 消耗统计取数：指定起始时间后的 USER/ASSISTANT 消息（用量缺失时由业务层按字数估算） -->
+    <select id="selectUsageRows" resultType="com.medical.entity.QaMessage">
+        SELECT id, session_id, role, content, prompt_tokens, completion_tokens, total_tokens, model, create_time
+        FROM qa_message
+        WHERE role IN ('USER', 'ASSISTANT')
+          AND create_time &gt;= #{startTime}
+    </select>
+
+</mapper>

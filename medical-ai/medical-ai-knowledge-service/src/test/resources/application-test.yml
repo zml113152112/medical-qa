@@ -1,0 +1,46 @@
+# 知识库服务单元测试：H2 内存库 + Mock 检索/向量，不依赖 Docker、Nacos、Redis
+# Dubbo 在测试 profile 全量关闭（dubbo.enabled=false + medical.dubbo.enabled=false）
+spring:
+  datasource:
+    driver-class-name: org.h2.Driver
+    url: jdbc:h2:mem:medical_knowledge_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+
+medical:
+  dubbo:
+    enabled: false
+  collector:
+    enabled: false
+  ai:
+    embedding:
+      provider: mock
+  rag:
+    retriever: mock
+    rerank: mock
+    es:
+      sync:
+        enabled: false
+    vectorization:
+      enabled: false
+      on-startup: false
+
+logging:
+  level:
+    root: WARN
+    com.medical: INFO
+
+
+# 关闭 Dubbo 自动配置（不创建注册中心客户端 / 协议端口）
+dubbo:
+  enabled: false

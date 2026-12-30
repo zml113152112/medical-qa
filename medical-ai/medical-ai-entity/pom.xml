@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.medical</groupId>
+        <artifactId>medical-ai</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>medical-ai-entity</artifactId>
+    <packaging>jar</packaging>
+    <name>medical-ai-entity</name>
+    <description>数据模型模块：全部数据库实体（@TableName）、DTO、VO 与跨服务模型 KnowledgeCandidate 集中维护，供各业务模块依赖调用</description>
+
+    <dependencies>
+        <!-- 复用 JsonbStringTypeHandler（com.medical.common）等基础类型 -->
+        <dependency>
+            <groupId>com.medical</groupId>
+            <artifactId>medical-ai-common</artifactId>
+        </dependency>
+        <!-- 实体注解：@TableName / @TableId / @TableIdType / @TableField -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-annotation</artifactId>
+            <version>${mybatis-plus.version}</version>
+        </dependency>
+        <!-- DTO 校验注解：@NotBlank / @Size / @Min / @Max / @NotNull -->
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

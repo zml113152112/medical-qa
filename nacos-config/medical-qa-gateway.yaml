@@ -1,0 +1,330 @@
+# ============================================================================
+# Nacos 配置中心 · Spring Cloud Gateway 网关配置
+# dataId: medical-qa-gateway.yaml    group: DEFAULT_GROUP    namespace: public
+# 路由（服务发现 lb://medical-qa-admin-service / mini-service / knowledge-service）、登录白名单、角色权限规则全部在此维护；
+# 在 Nacos 控制台修改发布后自动刷新，无需重启网关。
+# ============================================================================
+server:
+  port: ${SERVER_PORT:8088}
+
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 5000
+            response-timeout: 120s
+          # 路由（服务发现 lb://）：后端已按领域拆分为 admin / mini / knowledge 三个微服务
+          # 说明：按 order 从小到大匹配，规避 /api/v1/ai/** 抢占更具体的 /api/v1/ai/feedback/list
+          routes:
+            # 1) 管理后台服务（8081）：登录/登出/当前用户、系统健康与信息、接口文档
+            - id: medical-qa-admin-service
+              uri: lb://medical-qa-admin-service
+              order: 0
+              predicates:
+                - Path=/api/v1/auth/**,/api/v1/system/**,/api/v1/admin/**,/swagger-ui/**,/swagger-ui.html,/v3/api-docs/**,/webjars/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: adminCircuitBreaker
+                    fallbackUri: forward:/fallback/admin
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+            # 2) 管理端反馈列表（仅 ADMIN）：比 /api/v1/ai/** 更具体，先于小程序路由匹配
+            - id: medical-qa-admin-feedback
+              uri: lb://medical-qa-admin-service
+              order: -1
+              predicates:
+                - Path=/api/v1/ai/feedback/list
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: adminCircuitBreaker
+                    fallbackUri: forward:/fallback/admin
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+            # 3) 小程序服务（8082）：AI 问答、会话历史、用户反馈提交、小程序用户登录与资料
+            - id: medical-qa-mini-service
+              uri: lb://medical-qa-mini-service
+              order: 10
+              predicates:
+                - Path=/api/v1/ai/**,/api/v1/mini/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: aiCircuitBreaker
+                    fallbackUri: forward:/fallback/ai
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+            # 4) 知识库服务（8083）：C 端公开只读 /knowledge/public/** + 管理端 /knowledge/**
+            #    （服务间召回走 Dubbo，不经网关；跨模块无 HTTP 内部接口）
+            - id: medical-qa-knowledge-service
+              uri: lb://medical-qa-knowledge-service
+              order: 20
+              predicates:
+                - Path=/api/v1/knowledge/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: knowledgeCircuitBreaker
+                    fallbackUri: forward:/fallback/knowledge
+                    statusCodes:
+                      - 500
+                      - 502
+                      - 503
+                      - 504
+          # 说明：CORS 由网关 CorsWebFilter（gateway.cors.*）统一处理，此处不重复配置
+  # 与后端共享登录令牌：后端登录写入 medical:auth:token:<token>，网关只读校验
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3s
+
+gateway:
+  # ---------------- 网关限流（令牌桶 + Redis 共享，按客户端 IP + 路由分组） ----------------
+  # 按顺序首个命中规则生效；未命中规则不限流；支持 Nacos 修改后热刷新。
+  # 调整 replenish-rate（持续 QPS 上限）/ burst-capacity（瞬时突发）即可，无需重启网关。
+  rate-limit:
+    enabled: true
+    key-prefix: "medical:ratelimit:v1:"
+    rules:
+      - id: admin
+        patterns:
+          - /api/v1/auth/**
+          - /api/v1/system/**
+          - /api/v1/admin/**
+          - /swagger-ui/**
+          - /swagger-ui.html
+          - /v3/api-docs/**
+          - /webjars/**
+        methods: []
+        replenish-rate: 30
+        burst-capacity: 60
+        requested-tokens: 1
+        description: 登录/管理端入口/接口文档（按客户端 IP 限流）
+      - id: ai
+        patterns:
+          - /api/v1/ai/**
+          - /api/v1/mini/**
+        methods: []
+        replenish-rate: 10
+        burst-capacity: 20
+        requested-tokens: 1
+        description: AI 问答/会话/反馈与小程序用户接口（大模型调用成本高，限流较严格）
+      - id: knowledge
+        patterns:
+          - /api/v1/knowledge/**
+        methods: []
+        replenish-rate: 80
+        burst-capacity: 160
+        requested-tokens: 1
+        description: 知识库公开检索与管理端知识库接口
+
+  # ---------------- 跨域（管理后台 5173 / H5 5174 跨端口访问网关 8088） ----------------
+  cors:
+    allowed-origin-patterns:
+      - "*"
+    allowed-methods:
+      - GET
+      - POST
+      - PUT
+      - DELETE
+      - OPTIONS
+    allowed-headers:
+      - "*"
+    max-age: 3600
+
+  # ---------------- 统一登录保护 + 角色权限校验 ----------------
+  # 最小放行原则（防止模块接口内容泄露）：白名单只包含登录、健康检查、小程序 C 端自校验接口与知识库公开只读接口；
+  # 其余所有路由（管理后台、知识库管理端、系统信息、AI 问答与会话、接口文档、反馈列表等）一律要求登录并按 rules 校验角色。
+  # 白名单分两类：
+  #   permit-paths：路径命中即免登录（不限 HTTP 方法，仅用于登录与健康检查）
+  #   permit-rules：路径 + HTTP 方法同时命中才免登录（精确放行 C 端接口的特定方法）
+  # 白名单接口不经过下方 rules；未在白名单也不在 rules 中的受保护路径仅要求已登录（由后端 @RequireRole 兜底）。
+  auth:
+    enabled: true
+    token-key-prefix: "medical:auth:token:"
+    # C 端令牌前缀：仅 /api/v1/ai/** 用作登录态校验，与后台令牌隔离
+    mini-token-key-prefix: "medical:mini:token:"
+    # 不限方法白名单（只保留登录与容器/小程序健康检查）
+    permit-paths:
+      - /api/v1/auth/login
+      - /api/v1/system/health
+    # 方法级白名单（对外可放行接口）
+    permit-rules:
+      # 小程序 C 端用户接口（登录/当前用户/资料/头像/手机号/登出）：
+      # 网关不校验后台登录态，由 mini-service 自行校验 C 端令牌（medical:mini:token:*，与后台令牌隔离）
+      - patterns:
+          - /api/v1/mini/**
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+        description: 小程序用户登录与资料接口
+      # 知识库 C 端公开只读（仅 GET）：分类树 / 文档详情 / 关键词搜索
+      - patterns:
+          - /api/v1/knowledge/public/**
+        methods:
+          - GET
+        description: 知识库 C 端公开只读
+    # 角色权限规则：按顺序首个命中（路径 + 方法）生效；未命中任何规则的受保护路径只要求已登录
+    # 角色：ADMIN（管理员）/ REVIEWER（审核员）/ AI_REVIEWER（AI 智能审核员）/ USER（小程序用户）
+    rules:
+      # 0) 用户/角色/权限管理仅管理员（与后端 UserAdmin/RoleAdmin/PermissionAdminController 的 @RequireRole("ADMIN") 对齐）
+      - patterns:
+          - /api/v1/admin/**
+        methods: []
+        roles:
+          - ADMIN
+        description: 用户/角色/权限管理仅 ADMIN
+      # 1) 管理端反馈列表仅管理员（与后端 QaFeedbackController#recent 的 @RequireRole("ADMIN") 对齐）
+      - patterns:
+          - /api/v1/ai/feedback/list
+        methods:
+          - GET
+        roles:
+          - ADMIN
+        description: 管理端反馈列表仅 ADMIN
+      # 2) 文档审核允许管理员与审核员（放在通用写规则之前，先于“写操作仅 ADMIN”命中）
+      - patterns:
+          - /api/v1/knowledge/document/*/review
+        methods:
+          - POST
+        roles:
+          - ADMIN
+          - REVIEWER
+          - AI_REVIEWER
+        description: 文档审核允许 ADMIN、REVIEWER、AI_REVIEWER
+      # 3) 解析任务重试仅管理员（ParseTaskController#retry 方法级 @RequireRole("ADMIN")）
+      - patterns:
+          - /api/v1/knowledge/parse/task/*/retry
+        methods:
+          - POST
+        roles:
+          - ADMIN
+        description: 解析任务重试仅 ADMIN
+      # 4) 知识库只读接口：ADMIN、REVIEWER
+      - patterns:
+          - /api/v1/knowledge/**
+        methods:
+          - GET
+        roles:
+          - ADMIN
+          - REVIEWER
+          - AI_REVIEWER
+        description: 知识库查询（文档/分类/标签/切片/解析任务/看板/RAG 调试/向量化状态）仅 ADMIN、REVIEWER、AI_REVIEWER
+      # 5) 知识库写操作：仅 ADMIN
+      - patterns:
+          - /api/v1/knowledge/**
+        methods:
+          - POST
+          - PUT
+          - DELETE
+        roles:
+          - ADMIN
+        description: 知识库写操作（上传/修改/删除/发布/下线/回滚/换文件/重建切片/分类与标签管理/向量化回填与重建）仅 ADMIN
+      # 6) 系统信息仅 ADMIN（/api/v1/system/health 已在 permit-paths 白名单，不受本规则影响）
+      - patterns:
+          - /api/v1/system/**
+        methods: []
+        roles:
+          - ADMIN
+        description: 系统信息（版本/组件状态等）仅 ADMIN，防止内部信息泄露
+      # 7) 接口文档仅 ADMIN（Swagger UI / OpenAPI 描述会暴露全部接口清单与模型，禁止匿名/普通用户访问）
+      - patterns:
+          - /swagger-ui/**
+          - /swagger-ui.html
+          - /v3/api-docs/**
+          - /webjars/**
+        methods: []
+        roles:
+          - ADMIN
+        description: Swagger 接口文档仅 ADMIN，防止模块接口清单泄露
+      # 8) AI 模块：问答/会话/反馈需已登录（C 端 USER 或后台 ADMIN），后端再按 user_id 做会话归属隔离；
+      #    管理端反馈列表已在规则 1 限定 ADMIN
+      - patterns:
+          - /api/v1/ai/**
+        methods: []
+        roles:
+          - USER
+          - ADMIN
+        description: AI 问答与会话接口仅允许已登录的 C 端用户或管理员
+
+# ---------------- 熔断与超时（Resilience4j，路由 CircuitBreaker 过滤器引用名称） ----------------
+# 失败率或慢调用率达到阈值后熔断，期间请求直接走 /fallback/<服务> 返回 503 JSON；
+# 熔断等待时间结束后进入半开状态放行少量探测请求，成功则恢复。
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 10s
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+    instances:
+      adminCircuitBreaker:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 5s
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+      knowledgeCircuitBreaker:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 10s
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+      aiCircuitBreaker:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 60
+        slow-call-duration-threshold: 50s
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 30s
+        cancel-running-future: true
+    instances:
+      adminCircuitBreaker:
+        timeout-duration: 15s
+        cancel-running-future: true
+      knowledgeCircuitBreaker:
+        timeout-duration: 60s
+        cancel-running-future: true
+      aiCircuitBreaker:
+        timeout-duration: 70s
+        cancel-running-future: true
+
+logging:
+  level:
+    root: INFO
+    com.medical: INFO
+    org.springframework.cloud.gateway: INFO

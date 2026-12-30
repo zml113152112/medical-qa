@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.medical.mapper.RagEligibleChunkMapper">
+
+    <!-- 检索白名单视图（只读）：仅审核通过、已发布、未过期、启用的切片 -->
+
+    <select id="selectEligibleByKeyword" resultType="com.medical.entity.RagEligibleChunk">
+        SELECT *
+        FROM v_rag_eligible_chunks
+        WHERE content ILIKE CONCAT('%', #{keyword}, '%')
+        ORDER BY document_id, chunk_index
+        LIMIT #{limit}
+    </select>
+
+    <!-- C 端公开搜索总数：下推到 SQL，避免拉取最多 1000 条全字段切片到内存统计 -->
+    <select id="countPublicSearch" resultType="long">
+        SELECT COUNT(*)
+        FROM v_rag_eligible_chunks
+        WHERE content ILIKE CONCAT('%', #{keyword}, '%')
+        <if test="categoryType != null and categoryType != ''">
+            AND category_id IN (SELECT id FROM medical_category WHERE category_type = #{categoryType})
+        </if>
+    </select>
+
+    <!-- C 端公开搜索分页：SQL 层完成分类过滤、预览截断（200 字）与 LIMIT/OFFSET -->
+    <select id="searchPublicPage" resultType="com.medical.entity.RagEligibleChunk">
+        SELECT chunk_id, document_id, document_title, chunk_title,
+               LEFT(content, 200) AS content, section_path, source_page, publisher, version,
+               source_url, category_id
+        FROM v_rag_eligible_chunks
+        WHERE content ILIKE CONCAT('%', #{keyword}, '%')
+        <if test="categoryType != null and categoryType != ''">
+            AND category_id IN (SELECT id FROM medical_category WHERE category_type = #{categoryType})
+        </if>
+        ORDER BY document_id, chunk_index
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 按切片 ID 批量回查白名单（ES 召回后的合规闸门） -->
+    <select id="selectEligibleByIds" resultType="com.medical.entity.RagEligibleChunk">
+        SELECT *
+        FROM v_rag_eligible_chunks
+        WHERE chunk_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+</mapper>

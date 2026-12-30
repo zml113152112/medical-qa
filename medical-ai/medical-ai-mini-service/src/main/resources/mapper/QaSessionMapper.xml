@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.medical.mapper.QaSessionMapper">
+
+    <!-- 最近活跃会话（C 端历史列表） -->
+    <select id="selectActiveSessions" resultType="com.medical.entity.QaSession">
+        SELECT *
+        FROM qa_session
+        WHERE status = 'ACTIVE'
+          AND (#{userId} IS NULL OR user_id = #{userId})
+        ORDER BY create_time DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

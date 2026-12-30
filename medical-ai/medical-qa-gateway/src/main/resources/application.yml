@@ -1,0 +1,57 @@
+# ============================================================================
+# Spring Cloud Gateway 网关 · 本地引导配置
+# 路由规则、登录白名单、角色权限规则全部托管在 Nacos 的 medical-qa-gateway.yaml 中
+# （本文件仅保留连接 Nacos/Redis 的引导项与兜底默认值）。
+# ============================================================================
+server:
+  port: ${SERVER_PORT:8088}
+
+spring:
+  application:
+    name: medical-qa-gateway
+  main:
+    web-application-type: reactive
+  config:
+    # 从 Nacos 配置中心加载网关配置（优先级高于本文件）；Nacos 不可用时 optional 忽略
+    import:
+      - optional:nacos:medical-qa-gateway.yaml?serverAddr=${NACOS_SERVER_ADDR:127.0.0.1:8848}&group=${NACOS_GROUP:DEFAULT_GROUP}&refreshEnabled=true
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:}
+      password: ${NACOS_PASSWORD:}
+      discovery:
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        namespace: ${NACOS_NAMESPACE:}
+      config:
+        enabled: ${NACOS_CONFIG_ENABLED:true}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        namespace: ${NACOS_NAMESPACE:}
+        import-check:
+          enabled: false
+  # 读取后端写入的共享登录令牌（Redis）
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # 仅暴露健康检查（供容器/编排探活），不暴露 info/gateway 等内部端点，避免路由与服务清单泄露
+        include: health
+  endpoint:
+    health:
+      # 不向匿名探活返回组件明细（数据库/Redis/服务发现列表等仅容器内健康检查所需 status 字段）
+      show-details: never
+
+logging:
+  level:
+    root: INFO
+    com.medical: INFO

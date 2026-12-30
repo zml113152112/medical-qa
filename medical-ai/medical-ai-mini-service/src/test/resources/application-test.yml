@@ -1,0 +1,49 @@
+# 小程序服务单元测试：H2 内存库 + 内存会话 + Stub 召回，不依赖 Docker、Nacos、Redis、knowledge-service
+# Dubbo 在测试 profile 全量关闭（dubbo.enabled=false + medical.dubbo.enabled=false）
+spring:
+  datasource:
+    driver-class-name: org.h2.Driver
+    url: jdbc:h2:mem:medical_mini_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+
+medical:
+  dubbo:
+    enabled: false
+  ai:
+    provider: mock
+  qa:
+    session-store: memory
+  knowledge:
+    client: stub
+  security:
+    emergency-keywords:
+      - 胸痛
+      - 呼吸困难
+      - 意识不清
+      - 大出血
+    restricted-keywords:
+      - 给我开药
+      - 开处方
+      - 帮我诊断
+      - 剂量调整
+
+logging:
+  level:
+    root: WARN
+    com.medical: INFO
+
+
+# 关闭 Dubbo 自动配置（不创建注册中心客户端 / 协议端口）
+dubbo:
+  enabled: false

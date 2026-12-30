@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE properties SYSTEM "http://java.sun.com/dtd/properties.dtd">
+<properties>
+    <comment>IK Analyzer 扩展配置（医疗健康知识问答系统）</comment>
+    <!-- 自定义扩展词典：路径相对于 plugins/analysis-ik/config 目录 -->
+    <entry key="ext_dict">dict/medical.dic</entry>
+    <!-- 自定义扩展停止词（暂未启用） -->
+    <entry key="ext_stopwords"></entry>
+</properties>

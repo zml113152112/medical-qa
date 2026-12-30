@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.medical.mapper.EsSyncMapper">
+
+    <!-- ES 索引同步专用查询：从 PostgreSQL 真源读取「合规且已向量化」的切片（v_rag_eligible_chunks + embedding） -->
+
+    <sql id="chunkColumns">
+        c.chunk_id::text AS chunk_id, c.document_id::text AS document_id, c.chunk_index,
+        c.chunk_title, c.content, c.section_path, c.source_page, c.document_title,
+        c.category_id, c.review_status, c.status, c.token_count,
+        c.source, c.publisher, c.source_url, c.version,
+        to_char(c.publish_date, 'YYYY-MM-DD') AS publish_date,
+        to_char(c.effective_date, 'YYYY-MM-DD') AS effective_date,
+        to_char(c.expire_date, 'YYYY-MM-DD') AS expire_date,
+        c.content_hash, mc.embedding::text AS embedding_text
+    </sql>
+
+    <!-- 单文档的合规且已向量化切片（按 chunk_index 排序） -->
+    <select id="selectEligibleByDocument" resultType="com.medical.mapper.EsSyncMapper$EsChunkRow">
+        SELECT <include refid="chunkColumns"/>
+        FROM v_rag_eligible_chunks c
+        JOIN medical_chunk mc ON mc.id = c.chunk_id
+        WHERE mc.embedding IS NOT NULL
+          AND c.document_id = #{documentId}
+        ORDER BY c.chunk_index
+    </select>
+
+    <!-- 全部合规且已向量化切片（全量重建用） -->
+    <select id="selectAllEligible" resultType="com.medical.mapper.EsSyncMapper$EsChunkRow">
+        SELECT <include refid="chunkColumns"/>
+        FROM v_rag_eligible_chunks c
+        JOIN medical_chunk mc ON mc.id = c.chunk_id
+        WHERE mc.embedding IS NOT NULL
+        ORDER BY c.document_id, c.chunk_index
+    </select>
+
+    <!-- PG 侧合规切片的 (chunk_id, document_id, content_hash)，定时补偿与 ES 副本比对用 -->
+    <select id="selectEligibleHashes" resultType="com.medical.mapper.EsSyncMapper$EsChunkHashRow">
+        SELECT c.chunk_id::text AS chunk_id, c.document_id::text AS document_id, c.content_hash AS content_hash
+        FROM v_rag_eligible_chunks c
+        JOIN medical_chunk mc ON mc.id = c.chunk_id
+        WHERE mc.embedding IS NOT NULL
+    </select>
+
+</mapper>

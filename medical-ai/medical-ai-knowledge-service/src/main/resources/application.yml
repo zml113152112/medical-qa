@@ -1,0 +1,437 @@
+# ============================================================================
+# 医疗健康知识问答系统 · 知识库服务（medical-ai-knowledge-service，运行服务名 medical-qa-knowledge-service，端口 8083）
+# 运行期权威配置托管在 Nacos：medical-qa-knowledge-service.yaml（见 D:\medical-qa\nacos-config）
+# 本文件仅保留引导配置与离线兜底默认值。
+# ============================================================================
+server:
+  port: ${SERVER_PORT:8083}
+  tomcat:
+    threads:
+      max: 200
+
+spring:
+  application:
+    name: medical-qa-knowledge-service
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:}
+      password: ${NACOS_PASSWORD:}
+      discovery:
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        namespace: ${NACOS_NAMESPACE:}
+      config:
+        enabled: ${NACOS_CONFIG_ENABLED:true}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        namespace: ${NACOS_NAMESPACE:}
+        import-check:
+          enabled: false
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:medical_qa}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: ${DB_USER:medical_qa}
+    password: ${DB_PASSWORD}
+    hikari:
+      pool-name: MedicalQaKnowledgeHikariPool
+      maximum-pool-size: 24
+      minimum-idle: 4
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 3s
+      lettuce:
+        pool:
+          enabled: true
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+    default-property-inclusion: non_null
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.medical.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      # 与网关一致：不向匿名探活返回组件明细（数据库/Redis/服务发现等）
+      show-details: never
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: medical-qa-knowledge-service
+    description: 知识库服务（文档/切片/审核/发布/向量化/Embedding/混合检索）
+    version: 1.1.0
+    stage: phase-5-microservice
+
+# ---------------- 知识库服务配置 ----------------
+medical:
+  ai:
+    embedding:
+      provider: ${EMBEDDING_PROVIDER:openai-compatible}
+      dimension: ${EMBEDDING_DIMENSION:512}
+      openai:
+        base-url: ${EMBEDDING_BASE_URL:http://127.0.0.1:8090/v1}
+        api-key: ${EMBEDDING_API_KEY:}
+        model: ${EMBEDDING_MODEL:BAAI/bge-small-zh-v1.5}
+        timeout-seconds: 30
+  rag:
+    retriever: ${RAG_RETRIEVER:pgvector}
+    rerank: ${RAG_RERANK:hybrid}
+    candidate-size: 20
+    lexical-weight: 0.45
+    vector-weight: 0.55
+    min-score: 0.12
+    # 查询向量 Redis 缓存：相同问题跳过 Embedding 推理，Redis 异常自动降级实时向量化
+    query-vector-cache-enabled: ${RAG_QUERY_VECTOR_CACHE_ENABLED:true}
+    query-vector-cache-ttl-seconds: ${RAG_QUERY_VECTOR_CACHE_TTL_SECONDS:1800}
+    # 召回结果短 TTL 缓存：相同问题直接返回命中列表，文档变更时由 ES 事件递增版本号失效
+    recall-cache-enabled: ${RAG_RECALL_CACHE_ENABLED:true}
+    recall-cache-ttl-seconds: ${RAG_RECALL_CACHE_TTL_SECONDS:60}
+    # Elasticsearch 召回与索引同步（retriever=es 时生效；同步开关独立，可先同步后切流）
+    es:
+      base-url: ${ES_URL:http://127.0.0.1:9200}
+      index-read-alias: medical_chunk_read
+      index-write-alias: medical_chunk_write
+      pipeline: medical_chunk_pipeline
+      connect-timeout-ms: 300
+      read-timeout-ms: 800
+      # 写入/扫描读超时：bulk(refresh=wait_for) 与 delete_by_query(refresh=true) 需等刷新段
+      write-read-timeout-ms: 5000
+      num-candidates: 50
+      fields: [chunk_title^3, document_title^2, section_path^2, content^1]
+      fallback: ${ES_FALLBACK:pgvector}
+      sync:
+        enabled: ${ES_SYNC_ENABLED:true}
+        compensate-cron: "0 */5 * * * *"
+    vectorization:
+      enabled: true
+      on-startup: true
+      interval-ms: 300000
+      batch-size: 100
+      max-retry: 3
+  # 搜索事件与平台操作日志：独立 ES 索引（不落 PostgreSQL，与 medical_chunk_v* 隔离）
+  # 模板由 scripts/es/init-event-templates.js 初始化；按月索引 + 每日 04:10 清理 180 天前
+  event-index:
+    enabled: ${EVENT_INDEX_ENABLED:true}
+    queue-capacity: ${EVENT_INDEX_QUEUE_CAPACITY:2000}
+    batch-size: ${EVENT_INDEX_BATCH_SIZE:100}
+    flush-interval-ms: ${EVENT_INDEX_FLUSH_MS:1000}
+    retention-days: ${EVENT_INDEX_RETENTION_DAYS:180}
+    cleanup-cron: "${EVENT_INDEX_CLEANUP_CRON:0 10 4 * * *}"
+    search-index-prefix: medical_search_event-
+    audit-index-prefix: medical_audit_event-
+    search-read-alias: medical_search_event_read
+    search-write-alias: medical_search_event_write
+    audit-read-alias: medical_audit_event_read
+    audit-write-alias: medical_audit_event_write
+    suggestion-dir: ${EVENT_SUGGESTION_DIR:./data/collector/suggestions}
+  knowledge:
+    upload:
+      allowed-types: [pdf, doc, docx, txt, html, htm, xls, xlsx]
+      max-file-size: 50MB
+      storage: ${KNOWLEDGE_STORAGE:local}
+      local-dir: ./data/knowledge
+    minio:
+      endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
+      access-key: ${MINIO_ACCESS_KEY:CHANGE_ME_MINIO_ACCESS_KEY}
+      secret-key: ${MINIO_SECRET_KEY:}
+      bucket: ${MINIO_BUCKET:medical-knowledge}
+      region: ${MINIO_REGION:us-east-1}
+    chunk:
+      min-tokens: 500
+      max-tokens: 800
+      overlap-tokens: 100
+      split-by-section: true
+    parse:
+      async: true
+      max-retry: 3
+    review:
+      require-parsed: true
+    expiring-soon-days: 30
+    # 定时清理无引用自动标签（tag_code 以 COLLECT_ 开头且无文档关联；手工标签不清理）
+    tag-cleanup:
+      enabled: ${TAG_CLEANUP_ENABLED:true}
+      cron: "${TAG_CLEANUP_CRON:0 50 3 * * *}"
+      grace-days: ${TAG_CLEANUP_GRACE_DAYS:7}
+      max-per-run: 1000
+    # 自动标签规范治理：名称规范化（全半角/空白/首尾符号/长度）始终生效；
+    # 白名单约束自动建标签（不在白名单的标签忽略，计入审计“忽略标签”）+ 别名归并 + 单篇数量上限。
+    # 运行时可用 Nacos medical-qa-knowledge-service.yaml 覆盖 medical.knowledge.tag-governance.*。
+    tag-governance:
+      enabled: ${TAG_GOVERNANCE_ENABLED:true}
+      whitelist-enabled: ${TAG_GOVERNANCE_WHITELIST_ENABLED:true}
+      max-per-document: ${TAG_GOVERNANCE_MAX_PER_DOC:8}
+      max-name-length: 40
+      min-name-length: 2
+      whitelist:
+        # 人群与主题
+        - "儿童"
+        - "儿童用药"
+        - "儿童疾病"
+        - "新生儿"
+        - "合理用药"
+        - "用药安全"
+        - "家庭药箱"
+        - "急救"
+        - "暴露后预防"
+        - "被动免疫"
+        - "生物制剂"
+        - "治疗药物监测"
+        - "减重"
+        - "戒烟"
+        - "近视防控"
+        # 来源与目录
+        - "FDA说明书"
+        - "WHO EMLc 2025"
+        - "NMPA本位码"
+        - "ICD-10"
+        - "词表参考"
+        - "药品目录"
+        # 感染与抗微生物
+        - "抗感染"
+        - "抗生素"
+        - "抗菌药"
+        - "抗真菌"
+        - "抗结核"
+        - "抗病毒药"
+        - "抗寄生虫"
+        - "喹诺酮"
+        # 疫苗与免疫
+        - "疫苗"
+        - "流感疫苗"
+        - "肺炎球菌疫苗"
+        - "麻腮风疫苗"
+        - "HPV疫苗"
+        - "EV71疫苗"
+        - "免疫球蛋白"
+        # 心血管与血液
+        - "高血压"
+        - "降压药"
+        - "心力衰竭"
+        - "心绞痛"
+        - "抗凝"
+        - "抗血小板"
+        - "静脉血栓"
+        - "他汀"
+        - "降脂"
+        - "贫血"
+        - "缺铁性贫血"
+        - "铁剂"
+        # 呼吸与过敏
+        - "慢阻肺"
+        - "哮喘"
+        - "吸入激素"
+        - "过敏性鼻炎"
+        - "荨麻疹"
+        - "过敏性休克"
+        - "咳嗽"
+        - "发热"
+        # 消化、内分泌、神经与其他系统
+        - "儿童腹泻"
+        - "幽门螺杆菌"
+        - "质子泵抑制剂"
+        - "脂肪肝"
+        - "甲亢"
+        - "甲减"
+        - "2型糖尿病"
+        - "1型糖尿病"
+        - "低血糖"
+        - "胰岛素"
+        - "肾病综合征"
+        - "骨质疏松"
+        - "热性惊厥"
+        - "川崎病"
+        - "抗癫痫药"
+        - "狂犬病"
+        - "儿童感染与寄生虫病"
+        - "儿童呼吸系统疾病"
+        - "儿童消化系统疾病"
+        - "儿童神经系统与精神行为障碍"
+        # 营养与用药细节
+        - "维生素D"
+        - "维生素K"
+        - "补钙"
+        - "补铁"
+        - "补锌"
+        - "限盐"
+        - "润肤剂"
+        - "对比剂"
+        # 检查与指标
+        - "血红蛋白"
+        - "糖化血红蛋白"
+        - "LDL-C"
+        - "INR"
+        - "转氨酶"
+        - "尿白蛋白"
+        - "骨密度"
+        - "腹部超声"
+        - "癌症筛查"
+        # 剂型与药品类别
+        - "颗粒与散剂"
+        - "口服溶液"
+        - "混悬液与糖浆"
+        - "片剂"
+        - "咀嚼片与丸剂"
+        - "注射剂与外用"
+        - "栓剂"
+        - "吸入剂"
+        - "中成药（国药准字Z）"
+        - "化学药"
+        - "进口药品"
+      # 别名 -> 规范名，格式 "别名=规范名"（大小写不敏感匹配；规范名建议使用白名单内的展示名）
+      # 用字符串列表而非 Map：Spring Boot 绑定 Map 时会剔除中文键，列表元素中文可正常绑定
+      alias-rules:
+        - "儿童药=儿童用药"
+        - "儿童专用药=儿童用药"
+        - "小儿用药=儿童用药"
+        - "WHO EMLc=WHO EMLc 2025"
+        - "EMLc=WHO EMLc 2025"
+        - "EMLc 2025=WHO EMLc 2025"
+        - "ICD10=ICD-10"
+        - "ICD 10=ICD-10"
+        - "FDA=FDA说明书"
+        - "抗真菌药=抗真菌"
+        - "抗结核药=抗结核"
+        - "抗凝药=抗凝"
+        - "抗血小板药=抗血小板"
+        - "抗菌药物=抗菌药"
+      # P3 极端规模兜底：手工标签绑定上限与容量预警阈值
+      max-document-tags: ${TAG_GOVERNANCE_MAX_DOCUMENT_TAGS:20}
+      warning-tag-count: ${TAG_GOVERNANCE_WARNING_TAG_COUNT:5000}
+      critical-tag-count: ${TAG_GOVERNANCE_CRITICAL_TAG_COUNT:20000}
+      orphan-warning-count: ${TAG_GOVERNANCE_ORPHAN_WARNING_COUNT:100}
+      hot-limit-default: 10
+      hot-limit-max: 50
+  # 医疗数据采集（后台定时 + 手动接口）：采集疾病/用药/检查/问答语料 → 入库切片 → 向量化 → ES 可搜
+  collector:
+    enabled: ${COLLECTOR_ENABLED:true}
+    # true：手动触发入库后自动审核通过并发布；false：手动触发落待审核草稿（定时采集见 scheduled-auto-publish）
+    auto-publish: ${COLLECTOR_AUTO_PUBLISH:false}
+    # true（默认）：定时采集自动审核通过并发布，无需人工审核（无视 auto-publish=false）
+    scheduled-auto-publish: ${COLLECTOR_SCHEDULED_AUTO_PUBLISH:false}
+    cron: "${COLLECTOR_CRON:0 0 * * * *}"
+    run-on-startup: ${COLLECTOR_RUN_ON_STARTUP:false}
+    operator: collector
+    max-items-per-run: ${COLLECTOR_MAX_ITEMS:50}
+    trigger-vectorization: true
+    http-timeout-ms: 5000
+    sources:
+      # 内置医学科普语料（疾病/用药/检查/健康问答，classpath:collector/medical-catalog.json）
+      - name: builtin-medical-catalog
+        type: catalog
+        enabled: true
+        resource: collector/medical-catalog.json
+      # 扩展内置语料（2025-12 新增 68 篇：疾病 24 / 用药 14 / 检查 14 / 预防急救 16）
+      - name: catalog-diseases-a
+        type: catalog
+        enabled: ${COLLECTOR_CATALOG_DISEASES_A_ENABLED:false}
+        resource: collector/catalog-diseases-a.json
+      - name: catalog-diseases-b
+        type: catalog
+        enabled: true
+        resource: collector/catalog-diseases-b.json
+      - name: catalog-drugs
+        type: catalog
+        enabled: true
+        resource: collector/catalog-drugs.json
+      - name: catalog-exams
+        type: catalog
+        enabled: true
+        resource: collector/catalog-exams.json
+      - name: catalog-prevention
+        type: catalog
+        enabled: true
+        resource: collector/catalog-prevention.json
+      # 本地投稿箱：把 .txt/.md（头部可写 标题/来源机构/分类编码/标签/发布日期/原文链接）放到该目录即被采集
+      - name: inbox
+        type: inbox
+        enabled: ${COLLECTOR_INBOX_ENABLED:true}
+        dir: ${COLLECTOR_INBOX_DIR:./data/collector/inbox}
+        category-code: ARTICLE
+      # 外部 JSON 接口（默认关闭；填写 url 与字段映射后开启）
+      - name: external-json
+        type: http
+        enabled: ${COLLECTOR_HTTP_ENABLED:false}
+        url: ${COLLECTOR_HTTP_URL:}
+        items-path: items
+        title-field: title
+        content-field: content
+        category-field: category
+        source-field: source
+        publisher-field: publisher
+        source-url-field: url
+        publish-date-field: publishDate
+        tags-field: tags
+        category-code: ARTICLE
+
+# ---------------- Dubbo（跨模块 RPC：向 mini-service 暴露 RAG 召回） ----------------
+dubbo:
+  enabled: ${DUBBO_ENABLED:true}
+  application:
+    name: medical-qa-knowledge-service
+    qos-enable: false
+  registry:
+    # 注册中心复用 Nacos（接口级注册：providers:接口:版本:分组）
+    address: nacos://${NACOS_SERVER_ADDR:127.0.0.1:8848}
+    group: ${NACOS_GROUP:DEFAULT_GROUP}
+    register-mode: interface
+  protocol:
+    name: dubbo
+    port: ${DUBBO_PORT:20883}
+    threads: 50
+  provider:
+    timeout: 10000
+
+logging:
+  level:
+    root: INFO
+    com.medical: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
+---
+# 非 test profile 从 Nacos 加载 medical-qa-knowledge-service.yaml（优先级高于本文件）
+spring:
+  config:
+    activate:
+      on-profile: "!test"
+    import:
+      - optional:nacos:medical-qa-knowledge-service.yaml?serverAddr=${NACOS_SERVER_ADDR:127.0.0.1:8848}&group=${NACOS_GROUP:DEFAULT_GROUP}&refreshEnabled=true
+

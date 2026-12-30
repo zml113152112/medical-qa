@@ -1,0 +1,28 @@
+{
+  "name": "medical-qa-admin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "医疗健康知识问答 - 知识库管理后台（Vue3 + TypeScript + Vite + Element Plus）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "type-check": "vue-tsc --noEmit",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.1",
+    "axios": "^1.8.4",
+    "element-plus": "^2.9.7",
+    "pinia": "^2.3.1",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@vitejs/plugin-vue": "^5.2.3",
+    "typescript": "^5.9.3",
+    "vite": "5.2.8",
+    "vue-tsc": "^2.2.12"
+  }
+}

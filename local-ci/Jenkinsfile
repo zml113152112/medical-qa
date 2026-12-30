@@ -1,0 +1,110 @@
+// 医疗问答全栈 Jenkins 流水线（运行于 Windows 宿主机 Agent）
+// 阶段：检出 Gitea 代码 → 后端六模块+网关测试打包 → 管理端/小程序构建 → Docker 部署与健康检查
+pipeline {
+    agent { label 'windows-host' }
+
+    options {
+        timeout(time: 45, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timestamps()
+    }
+
+    triggers {
+        pollSCM('H/1 * * * *')
+    }
+
+    environment {
+        JDK_HOME   = 'D:\\medical-qa\\bin\\jdk-21'
+        MVN_HOME   = 'D:\\medical-qa\\bin\\maven-3.9.9'
+        NODE_HOME  = 'C:\\Program Files\\nodejs'
+        GIT_HOME   = 'C:\\Program Files\\Git\\cmd'
+        GITEA_REPO = 'http://127.0.0.1:3000/localadmin/medical-qa.git'
+        CI_WS      = 'D:\\medical-qa\\ci-workspace\\medical-qa'
+        PROD_DIR   = 'D:\\medical-qa'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                bat '''
+@echo off
+setlocal
+set "PATH=%GIT_HOME%;%PATH%"
+if not exist "D:\\medical-qa\\ci-workspace" mkdir "D:\\medical-qa\\ci-workspace"
+if not exist "%CI_WS%\\.git" (
+  git clone %GITEA_REPO% "%CI_WS%"
+  if errorlevel 1 exit /b 1
+)
+cd /d "%CI_WS%"
+git remote set-url origin %GITEA_REPO%
+git fetch --prune origin master
+if errorlevel 1 exit /b 1
+git checkout -f -B master FETCH_HEAD
+if errorlevel 1 exit /b 1
+git clean -fd
+git log -1 --oneline
+'''
+            }
+        }
+
+        stage('Backend Test & Package') {
+            steps {
+                bat '''
+@echo off
+setlocal
+set "JAVA_HOME=%JDK_HOME%"
+set "PATH=%JDK_HOME%\\bin;%MVN_HOME%\\bin;%NODE_HOME%;%GIT_HOME%;%PATH%"
+cd /d "%CI_WS%\\medical-ai"
+call "%MVN_HOME%\\bin\\mvn.cmd" -B -s "%CI_WS%\\config\\settings.xml" clean package
+if errorlevel 1 exit /b 1
+cd /d "%CI_WS%\\medical-qa-gateway"
+call "%MVN_HOME%\\bin\\mvn.cmd" -B -s "%CI_WS%\\config\\settings.xml" clean package
+'''
+            }
+        }
+
+        stage('Frontend Build') {
+            steps {
+                bat '''
+@echo off
+setlocal
+set "PATH=%NODE_HOME%;%PATH%"
+cd /d "%CI_WS%\\medical-qa-admin"
+call "%NODE_HOME%\\npm.cmd" install --no-audit --no-fund --prefer-offline --registry=https://registry.npmmirror.com
+if errorlevel 1 exit /b 1
+call "%NODE_HOME%\\npm.cmd" run build
+if errorlevel 1 exit /b 1
+
+cd /d "%CI_WS%\\medical-qa-miniprogram"
+call "%NODE_HOME%\\npm.cmd" install --no-audit --no-fund --prefer-offline --registry=https://registry.npmmirror.com
+if errorlevel 1 exit /b 1
+call "%NODE_HOME%\\npm.cmd" run build:mp-weixin
+if errorlevel 1 exit /b 1
+call "%NODE_HOME%\\npm.cmd" run build:h5
+'''
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                bat '''
+@echo off
+setlocal
+set "PATH=%NODE_HOME%;%GIT_HOME%;C:\\Program Files\\Docker\\Docker\\resources\\bin;%PATH%"
+set "AUTO_DEPLOY_WORKSPACE=%CI_WS%"
+node "%CI_WS%\\deploy\\auto-deploy\\deploy-local.js" "D:\\medical-qa\\auto-deploy\\config.json" --skip-build
+'''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo '流水线成功：后端 + 管理端 + 小程序已构建，13 容器 healthy，网关健康检查 200'
+        }
+        failure {
+            echo '流水线失败：请查看各阶段控制台日志与 D:/medical-qa/auto-deploy/auto-deploy.log'
+        }
+    }
+}

@@ -1,0 +1,337 @@
+{
+  "root": "D:/medical-qa",
+  "ports": {
+    "postgres": 5432,
+    "redis": 6379,
+    "minio_api": 9000,
+    "minio_console": 9001,
+    "embedding": 8090,
+    "gateway": 8088,
+    "nacos": 8848,
+    "nacos_grpc": 9848,
+    "nacos_console": 8849,
+    "backend": 8080,
+    "admin": 5173,
+    "h5": 5174,
+    "es": 9200,
+    "kibana": 5601
+  },
+  "nacos": {
+    "server_addr": "http://127.0.0.1:8848",
+    "console": "http://127.0.0.1:8849",
+    "group": "DEFAULT_GROUP",
+    "namespace": "public",
+    "data_ids": [
+      "medical-qa-knowledge-service.yaml",
+      "medical-qa-mini-service.yaml",
+      "medical-qa-admin-service.yaml",
+      "medical-qa-gateway.yaml"
+    ],
+    "config_dir": "nacos-config"
+  },
+  "gateway": {
+    "name": "medical-qa-gateway",
+    "port": 8088,
+    "token_key_prefix": "medical:auth:token:",
+    "note": "Docker 微服务模式下外部唯一入口，登录保护与角色权限校验在网关完成",
+    "whitelist": {
+      "note": "最小放行白名单（Nacos medical-qa-gateway.yaml gateway.auth）：只放行登录、健康检查、小程序 C 端内容接口（方法级）与知识库公开只读",
+      "permit_paths": [
+        "/api/v1/auth/login",
+        "/api/v1/system/health"
+      ],
+      "permit_rules": [
+        {
+          "patterns": [
+            "/api/v1/ai/chat"
+          ],
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "patterns": [
+            "/api/v1/ai/history"
+          ],
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "patterns": [
+            "/api/v1/ai/session/**"
+          ],
+          "methods": [
+            "GET",
+            "DELETE"
+          ]
+        },
+        {
+          "patterns": [
+            "/api/v1/ai/feedback"
+          ],
+          "methods": [
+            "POST",
+            "GET"
+          ]
+        },
+        {
+          "patterns": [
+            "/api/v1/knowledge/public/**"
+          ],
+          "methods": [
+            "GET"
+          ]
+        }
+      ],
+      "admin_only": [
+        "/api/v1/system/**",
+        "/swagger-ui/**",
+        "/swagger-ui.html",
+        "/v3/api-docs/**",
+        "/webjars/**",
+        "/api/v1/ai/feedback/list",
+        "/api/v1/ai/**"
+      ],
+      "actuator": "网关自身仅暴露 /actuator/health（show-details: never）"
+    }
+  },
+  "database": {
+    "host": "127.0.0.1",
+    "port": 5432,
+    "name": "medical_qa",
+    "user": "medical_qa",
+    "password": "CHANGE_ME_DB_PASSWORD"
+  },
+  "embedding": {
+    "provider": "openai-compatible",
+    "dimension": 512,
+    "model": "BAAI/bge-small-zh-v1.5",
+    "api_key": "CHANGE_ME_EMBEDDING_API_KEY"
+  },
+  "rag": {
+    "retriever": "es",
+    "rerank": "hybrid",
+    "note": "retriever=es：Elasticsearch 双路召回（BM25+kNN）并回查 PG 白名单视图，ES 故障自动回退 pgvector；改回 pgvector 重启 knowledge 即回退；详见 docs/es-rag-retriever-plan.md",
+    "weights": {
+      "lexical": 0.45,
+      "vector": 0.55
+    },
+    "min_score": 0.12,
+    "candidate_size": 20,
+    "es": {
+      "fallback": "pgvector",
+      "sync_enabled": true,
+      "compensate_cron": "0 */5 * * * *",
+      "read_timeout_ms": 800,
+      "write_read_timeout_ms": 5000
+    }
+  },
+  "chat": {
+    "provider": "deepseek",
+    "base-url": "https://api.deepseek.com/v1",
+    "api-key": "",
+    "model": "deepseek-chat",
+    "temperature": 0.3,
+    "max-tokens": 1024,
+    "timeout-seconds": 60,
+    "session-store": "db",
+    "history-turns": 3
+  },
+  "java_opts": "-Xms256m -Xmx1024m",
+  "minio": {
+    "endpoint": "http://127.0.0.1:9000",
+    "access_key": "CHANGE_ME_MINIO_ACCESS_KEY",
+    "secret_key": "CHANGE_ME_MINIO_SECRET_KEY",
+    "bucket": "medical-knowledge",
+    "region": "us-east-1",
+    "data_dir": "data/minio"
+  },
+  "knowledge_storage": "minio",
+  "admin": {
+    "username": "admin",
+    "password": "CHANGE_ME_ADMIN_PASSWORD"
+  },
+  "services": {
+    "admin": {
+      "name": "medical-qa-admin-service",
+      "port": 8081,
+      "exposed": false,
+      "note": "管理后台服务（Maven 模块 medical-ai-admin-service）：登录/系统信息/反馈审核"
+    },
+    "mini": {
+      "name": "medical-qa-mini-service",
+      "port": 8082,
+      "exposed": false,
+      "note": "小程序服务（Maven 模块 medical-ai-mini-service）：AI 问答/会话/反馈提交；Dubbo 消费方",
+      "dubbo_port": 20882
+    },
+    "knowledge": {
+      "name": "medical-qa-knowledge-service",
+      "port": 8083,
+      "exposed": false,
+      "note": "知识库服务（Maven 模块 medical-ai-knowledge-service）：文档/向量化/RAG 召回；Dubbo 提供方",
+      "dubbo_port": 20883
+    }
+  },
+  "dubbo": {
+    "version": "3.3.8",
+    "registry": "nacos://nacos:8848",
+    "register_mode": "interface",
+    "service_interface": "com.medical.dubbo.api.KnowledgeRetrievalDubboService",
+    "service_version": "1.0.0",
+    "service_group": "medical-ai",
+    "timeout_ms": 10000,
+    "retries": 0,
+    "provider": "medical-qa-knowledge-service:20883",
+    "consumer": "medical-qa-mini-service:20882",
+    "note": "跨模块调用统一走 Dubbo（契约模块 medical-ai-dubbo）；不再提供 /internal/** HTTP 接口"
+  },
+  "elasticsearch": {
+    "version": "8.17.0",
+    "image": "medical-qa-es:8.17.0",
+    "container": "medical-qa-es",
+    "url": "http://127.0.0.1:9200",
+    "ik_plugin": "analysis-ik 8.17.0",
+    "medical_dict": "deploy/docker/es/dict/medical.dic",
+    "heap": "-Xms512m -Xmx512m",
+    "mem_limit": "1536m",
+    "index": "medical_chunk_v1",
+    "template": "medical_chunks_template",
+    "pipeline": "medical_chunk_pipeline",
+    "read_alias": "medical_chunk_read",
+    "write_alias": "medical_chunk_write",
+    "embedding_dim": 512,
+    "similarity": "cosine",
+    "init_script": "scripts/es-init.js",
+    "import_script": "scripts/es-import.js",
+    "verify_script": "scripts/verify-es.js",
+    "rag_verify_script": "scripts/verify-es-rag.js",
+    "rag_role": "RAG 召回引擎（retriever=es）：双路召回 + PG 白名单回查 + 写路径事件同步 + 5 分钟定时补偿 + 全量重建接口"
+  },
+  "kibana": {
+    "version": "8.17.0",
+    "image": "docker.elastic.co/kibana/kibana:8.17.0",
+    "container": "medical-qa-kibana",
+    "url": "http://127.0.0.1:5601",
+    "mem_limit": "1792m",
+    "data_view": "medical_chunk_read",
+    "locale": "zh-CN",
+    "locale_note": "界面语言由 compose 环境变量 I18N_LOCALE=${KIBANA_I18N_LOCALE:-zh-CN} 注入（kibana-docker 入口脚本映射为 --i18n.locale，镜像内置官方中文翻译）；改 en 并重建 kibana 容器即回英文"
+  },
+  "collector": {
+    "enabled": true,
+    "auto_publish": false,
+    "auto_publish_note": "手动接口 POST /collector/run 默认不自动发布（落 PENDING+DRAFT 待人工审核）；请求体可传 autoPublish:true/false 单次覆盖",
+    "scheduled_auto_publish": true,
+    "scheduled_auto_publish_note": "定时采集自动审核发布（忽略 auto-publish=false），入库即写 ES 可搜，无需等审核；改 false 可让定时任务也走人工审核",
+    "cron": "0 0 * * * *",
+    "run_on_startup": false,
+    "operator": "collector",
+    "max_items_per_run": 50,
+    "trigger_vectorization": true,
+    "http_timeout_ms": 5000,
+    "inbox_dir": "data/collector/inbox",
+    "verify_script": "scripts/verify-collector.js",
+    "api": {
+      "status": "GET /api/v1/knowledge/collector/status",
+      "run": "POST /api/v1/knowledge/collector/run"
+    },
+    "sources": [
+      {
+        "name": "builtin-medical-catalog",
+        "type": "catalog",
+        "enabled": true,
+        "resource": "collector/medical-catalog.json",
+        "items": 22,
+        "note": "内置医学科普语料：疾病 12 / 用药 3 / 检查 3 / 健康问答 4，入库 22 篇 88 切片"
+      },
+      {
+        "name": "catalog-diseases-a",
+        "type": "catalog",
+        "enabled": false,
+        "env": "COLLECTOR_CATALOG_DISEASES_A_ENABLED",
+        "resource": "collector/catalog-diseases-a.json",
+        "items": 11,
+        "note": "扩展语料：心衰/房颤/血脂/肺炎/肺结核/睡眠呼吸暂停/过敏性鼻炎/幽门螺杆菌/脂肪肝/胆囊结石/IBS，44 切片"
+      },
+      {
+        "name": "catalog-diseases-b",
+        "type": "catalog",
+        "enabled": true,
+        "resource": "collector/catalog-diseases-b.json",
+        "items": 13,
+        "note": "扩展语料：甲亢/甲状腺结节/肥胖/偏头痛/帕金森/阿尔茨海默/癫痫/失眠/抑郁/焦虑/类风湿/荨麻疹/骨关节炎，52 切片"
+      },
+      {
+        "name": "catalog-drugs",
+        "type": "catalog",
+        "enabled": true,
+        "resource": "collector/catalog-drugs.json",
+        "items": 14,
+        "note": "扩展语料：地平类/沙坦普利/β阻滞剂/胰岛素/列净类/解热镇痛/PPI/阿莫西林头孢/喹诺酮/硝酸甘油/吸入剂/抗凝/甲巯咪唑/钙与维D，50 切片"
+      },
+      {
+        "name": "catalog-exams",
+        "type": "catalog",
+        "enabled": true,
+        "resource": "collector/catalog-exams.json",
+        "items": 14,
+        "note": "扩展语料：尿常规/肝肾功能/甲功/心电图/胸部影像/腹部超声/胃肠镜/骨密度/肺功能/肌钙蛋白/乙肝两对半/肿瘤标志物/家庭血压，55 切片"
+      },
+      {
+        "name": "catalog-prevention",
+        "type": "catalog",
+        "enabled": true,
+        "resource": "collector/catalog-prevention.json",
+        "items": 16,
+        "note": "扩展语料：疫苗/HPV筛查/儿童发热惊厥/手足口水痘/儿童腹泻/孕期保健/CPR与AED/海姆立克/中暑/CO中毒/烧烫伤止血/狂犬病暴露/戒烟限酒/体检清单/老年跌倒/近视防控，64 切片"
+      },
+      {
+        "name": "inbox",
+        "type": "inbox",
+        "enabled": true,
+        "dir": "./data/collector/inbox",
+        "category_code": "ARTICLE",
+        "note": "本地投稿箱：放入 .txt/.md（头部可写 标题/来源机构/分类编码/标签/发布日期/原文链接）即被采集"
+      },
+      {
+        "name": "external-json",
+        "type": "http",
+        "enabled": false,
+        "items_path": "items",
+        "category_code": "ARTICLE",
+        "note": "外部 JSON 接口采集源，默认关闭；开启需配置 url 与字段映射"
+      }
+    ],
+    "collected_documents": "统计口径：medical_document.created_by = collector（采集入库的文档数，含自动发布与待审核草稿）",
+    "audit_actions": [
+      "COLLECTOR_INGEST",
+      "COLLECTOR_RUN"
+    ],
+    "note": "医疗数据采集后台服务：定时/接口采集 → 逐条入库（去重/切片/免责声明/版本/审核/标签/审计）→ 向量化回填 → ES 同步可搜；详见 docs/data-collector.md",
+    "env": [
+      "COLLECTOR_ENABLED",
+      "COLLECTOR_AUTO_PUBLISH",
+      "COLLECTOR_SCHEDULED_AUTO_PUBLISH",
+      "COLLECTOR_CRON",
+      "COLLECTOR_CATALOG_DISEASES_A_ENABLED",
+      "COLLECTOR_INBOX_DIR",
+      "COLLECTOR_MAX_ITEMS",
+      "COLLECTOR_INBOX_ENABLED",
+      "COLLECTOR_HTTP_ENABLED",
+      "COLLECTOR_HTTP_URL"
+    ],
+    "corpus_expansion": {
+      "date": "2025-12-25",
+      "new_sources": 5,
+      "new_documents": 68,
+      "new_chunks": 265,
+      "total_catalog_documents": 90,
+      "total_catalog_chunks": 353,
+      "total_documents": 101,
+      "total_chunks": 492,
+      "note": "知识库由 33 篇/227 切片扩至 101 篇/492 切片；ES=PG=492"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.medical.mapper.MedicalChunkMapper">
+
+    <!--
+      RAG 检索白名单：通过 v_rag_eligible_chunks 视图保证
+      只有审核通过、已发布、未过期、已启用的知识切片参与检索。
+      删除文档时 medical_chunk 由外键级联删除，向量索引行同步清理。
+    -->
+    <select id="selectEligibleByKeyword" resultType="com.medical.entity.MedicalChunk">
+        SELECT c.id,
+               c.document_id,
+               c.chunk_index,
+               c.title,
+               c.content,
+               c.embedding,
+               c.source_page,
+               c.status,
+               c.create_time,
+               c.update_time
+        FROM medical_chunk c
+        INNER JOIN v_rag_eligible_chunks v ON v.chunk_id = c.id
+        WHERE c.content ILIKE CONCAT('%', #{keyword}, '%')
+        ORDER BY c.document_id, c.chunk_index
+        LIMIT #{limit}
+    </select>
+
+</mapper>

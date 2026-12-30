@@ -1,0 +1,3 @@
+# 本地持续集成控制器镜像：直接使用官方 Jenkins LTS (JDK 21)
+# 为保持本地离线可用与启动快速，不依赖额外插件下载；任务为内置 Freestyle 类型
+FROM swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/jenkins/jenkins:2.528.1-lts-jdk21

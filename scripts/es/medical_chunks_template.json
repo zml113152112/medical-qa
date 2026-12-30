@@ -1,0 +1,82 @@
+{
+  "index_patterns": ["medical_chunk_v*"],
+  "priority": 200,
+  "version": 1,
+  "_meta": {
+    "description": "医疗知识切片索引模板：IK 中文分词（ik_max_word 索引 / ik_smart 检索）+ BGE 512 维余弦 kNN + RAG 合规过滤字段",
+    "owner": "medical-qa",
+    "aliases": {
+      "read": "medical_chunk_read",
+      "write": "medical_chunk_write"
+    }
+  },
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "refresh_interval": "1s",
+      "max_result_window": 10000
+    },
+    "mappings": {
+      "dynamic": true,
+      "properties": {
+        "chunk_id": { "type": "keyword" },
+        "document_id": { "type": "keyword" },
+        "chunk_index": { "type": "integer" },
+        "chunk_title": {
+          "type": "text",
+          "analyzer": "ik_max_word",
+          "search_analyzer": "ik_smart",
+          "copy_to": ["search_all"],
+          "fields": { "raw": { "type": "keyword", "ignore_above": 256 } }
+        },
+        "document_title": {
+          "type": "text",
+          "analyzer": "ik_max_word",
+          "search_analyzer": "ik_smart",
+          "copy_to": ["search_all"],
+          "fields": { "raw": { "type": "keyword", "ignore_above": 256 } }
+        },
+        "content": {
+          "type": "text",
+          "analyzer": "ik_max_word",
+          "search_analyzer": "ik_smart",
+          "copy_to": ["search_all"]
+        },
+        "section_path": {
+          "type": "text",
+          "analyzer": "ik_max_word",
+          "search_analyzer": "ik_smart",
+          "copy_to": ["search_all"],
+          "fields": { "raw": { "type": "keyword", "ignore_above": 256 } }
+        },
+        "source_page": { "type": "keyword", "index": false, "ignore_above": 256 },
+        "search_all": {
+          "type": "text",
+          "analyzer": "ik_max_word",
+          "search_analyzer": "ik_smart"
+        },
+        "category_id": { "type": "long" },
+        "review_status": { "type": "keyword" },
+        "status": { "type": "keyword" },
+        "publish_date": { "type": "date" },
+        "effective_date": { "type": "date" },
+        "expire_date": { "type": "date" },
+        "token_count": { "type": "integer" },
+        "source": { "type": "keyword", "ignore_above": 256 },
+        "publisher": { "type": "keyword", "ignore_above": 256 },
+        "source_url": { "type": "keyword", "index": false, "ignore_above": 2048 },
+        "version": { "type": "keyword" },
+        "embedding": {
+          "type": "dense_vector",
+          "dims": 512,
+          "index": true,
+          "similarity": "cosine",
+          "index_options": { "type": "hnsw", "m": 16, "ef_construction": 100 }
+        },
+        "content_hash": { "type": "keyword", "ignore_above": 128 },
+        "indexed_at": { "type": "date" }
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+# Spring Cloud Gateway 网关镜像（JDK 21，构建上下文为 D:\medical-qa）
+FROM swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/eclipse-temurin:21-jre-jammy
+
+# curl 用于容器健康检查；tzdata 保证 Asia/Shanghai 生效
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV TZ=Asia/Shanghai \
+    SERVER_PORT=8088 \
+    NACOS_SERVER_ADDR=nacos:8848 \
+    REDIS_HOST=redis
+
+WORKDIR /app
+COPY app/medical-qa-gateway-1.0.0.jar app.jar
+
+EXPOSE 8088
+
+HEALTHCHECK --interval=15s --timeout=8s --start-period=60s --retries=15 \
+    CMD curl -fsS http://127.0.0.1:8088/actuator/health | grep -q '"status":"UP"'
+
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_TOOL_OPTIONS -Dfile.encoding=UTF-8 -jar /app/app.jar"]

@@ -1,0 +1,55 @@
+{
+  "description": "医疗知识切片导入管道：清洗文本、状态归一、日期标准化、写入 indexed_at；配合 medical_chunks_template 使用（Bulk 导入时传 ?pipeline=medical_chunk_pipeline）",
+  "version": 1,
+  "_meta": {
+    "owner": "medical-qa",
+    "usage": "PUT /_ingest/pipeline/medical_chunk_pipeline；导入时 POST /medical_chunk_write/_bulk?pipeline=medical_chunk_pipeline&refresh=wait_for"
+  },
+  "processors": [
+    {
+      "script": {
+        "tag": "normalize-chunk",
+        "description": "去掉首尾空白、空串/null 字段出库；review_status/status 统一大写；content 缺失直接失败，避免脏数据进索引",
+        "lang": "painless",
+        "source": "String[] textFields = new String[] {'chunk_id','document_id','chunk_title','document_title','content','section_path'}; for (String f : textFields) { if (ctx.containsKey(f)) { def v = ctx[f]; if (v == null) { ctx.remove(f); } else { String s = v.toString().trim(); if (s.isEmpty()) { ctx.remove(f); } else { ctx[f] = s; } } } } String[] upperFields = new String[] {'review_status','status'}; for (String f : upperFields) { if (ctx.containsKey(f) && ctx[f] != null) { ctx[f] = ctx[f].toString().trim().toUpperCase(); } } if (!ctx.containsKey('content') || ctx.content == null) { throw new IllegalArgumentException('medical_chunk_pipeline: 必填字段 content 缺失或为空'); }"
+      }
+    },
+    {
+      "date": {
+        "tag": "parse-publish-date",
+        "field": "publish_date",
+        "target_field": "publish_date",
+        "formats": ["yyyy-MM-dd", "yyyy/MM/dd", "yyyy-MM-dd HH:mm:ss", "strict_date_optional_time", "epoch_millis"],
+        "timezone": "Asia/Shanghai",
+        "ignore_failure": true
+      }
+    },
+    {
+      "date": {
+        "tag": "parse-effective-date",
+        "field": "effective_date",
+        "target_field": "effective_date",
+        "formats": ["yyyy-MM-dd", "yyyy/MM/dd", "yyyy-MM-dd HH:mm:ss", "strict_date_optional_time", "epoch_millis"],
+        "timezone": "Asia/Shanghai",
+        "ignore_failure": true
+      }
+    },
+    {
+      "date": {
+        "tag": "parse-expire-date",
+        "field": "expire_date",
+        "target_field": "expire_date",
+        "formats": ["yyyy-MM-dd", "yyyy/MM/dd", "yyyy-MM-dd HH:mm:ss", "strict_date_optional_time", "epoch_millis"],
+        "timezone": "Asia/Shanghai",
+        "ignore_failure": true
+      }
+    },
+    {
+      "set": {
+        "tag": "stamp-indexed-at",
+        "field": "indexed_at",
+        "value": "{{{_ingest.timestamp}}}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "index_patterns": ["medical_search_event-*"],
+  "priority": 210,
+  "version": 1,
+  "_meta": {
+    "description": "C/H5/小程序用户搜索事件索引模板：用于零命中/低命中词聚合，给后台提供采集方向；与 medical_chunk_v* 完全隔离，不进公开读别名",
+    "owner": "medical-qa",
+    "aliases": {
+      "read": "medical_search_event_read",
+      "write": "medical_search_event_write"
+    }
+  },
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "refresh_interval": "5s",
+      "max_result_window": 10000
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "event_id": { "type": "keyword", "ignore_above": 64 },
+        "event_type": { "type": "keyword", "ignore_above": 32 },
+        "keyword": {
+          "type": "text",
+          "analyzer": "ik_max_word",
+          "search_analyzer": "ik_smart",
+          "fields": { "raw": { "type": "keyword", "ignore_above": 256 } }
+        },
+        "keyword_clean": { "type": "keyword", "ignore_above": 256 },
+        "category_type": { "type": "keyword", "ignore_above": 64 },
+        "page_num": { "type": "integer" },
+        "page_size": { "type": "integer" },
+        "hit_count": { "type": "integer" },
+        "returned_count": { "type": "integer" },
+        "zero_hit": { "type": "boolean" },
+        "low_hit": { "type": "boolean" },
+        "source": { "type": "keyword", "ignore_above": 32 },
+        "user_key": { "type": "keyword", "ignore_above": 64 },
+        "client_ip_hash": { "type": "keyword", "ignore_above": 64 },
+        "latency_ms": { "type": "integer" },
+        "trace_id": { "type": "keyword", "ignore_above": 64 }
+      }
+    }
+  }
+}

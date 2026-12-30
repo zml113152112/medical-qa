@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.medical.mapper.VectorizationMapper">
+
+    <!-- 第三阶段向量化回填专用 SQL（pgvector / PostgreSQL 16），仅在 retriever=pgvector 时调用 -->
+
+    <!-- 增量：启用切片中尚未完成向量化的部分 -->
+    <select id="selectPending" resultType="com.medical.mapper.VectorizationMapper$PendingChunk">
+        SELECT c.id AS chunk_id, c.document_id, c.title, c.content, c.content_hash,
+               c.embedding_status, c.create_time
+        FROM medical_chunk c
+        JOIN medical_document d ON d.id = c.document_id
+        WHERE c.status = 'ENABLED'
+          AND (c.embedding_status IS NULL OR c.embedding_status != 'INDEXED' OR c.embedding IS NULL)
+        ORDER BY c.create_time, c.id
+        LIMIT #{limit}
+    </select>
+
+    <!-- 全量重建（切换 Embedding 模型后）：所有启用切片 -->
+    <select id="selectAllEnabled" resultType="com.medical.mapper.VectorizationMapper$PendingChunk">
+        SELECT c.id AS chunk_id, c.document_id, c.title, c.content, c.content_hash,
+               c.embedding_status, c.create_time
+        FROM medical_chunk c
+        JOIN medical_document d ON d.id = c.document_id
+        WHERE c.status = 'ENABLED'
+        ORDER BY c.create_time, c.id
+        LIMIT #{limit}
+    </select>
+
+    <!-- 写入配置维度的向量并置 INDEXED；dimension 由 medical.ai.embedding.dimension 注入，须与列类型一致 -->
+    <update id="updateEmbedding">
+        UPDATE medical_chunk
+        SET embedding = #{vector, typeHandler=com.medical.common.VectorStringTypeHandler}::vector(${dimension}),
+            embedding_status = 'INDEXED',
+            indexed_time = #{indexedTime},
+            content_hash = COALESCE(#{contentHash}, content_hash),
+            update_time = now()
+        WHERE id = #{id}
+    </update>
+
+    <!-- 读取 pgvector 列的实际类型（如 vector(512)），用于维度一致性核对 -->
+    <select id="selectEmbeddingColumnType" resultType="string">
+        SELECT format_type(atttypid, atttypmod)
+        FROM pg_attribute
+        WHERE attrelid = 'medical_chunk'::regclass AND attname = 'embedding'
+    </select>
+
+    <update id="markFailed">
+        UPDATE medical_chunk
+        SET embedding_status = 'FAILED', update_time = now()
+        WHERE id = #{id}
+    </update>
+
+    <!-- 回填覆盖率统计（仅启用切片，白名单命中数单列） -->
+    <select id="stats" resultType="com.medical.mapper.VectorizationMapper$Stats">
+        SELECT
+            (SELECT count(*) FROM medical_chunk WHERE status = 'ENABLED') AS total,
+            (SELECT count(*) FROM medical_chunk WHERE status = 'ENABLED' AND embedding_status = 'INDEXED' AND embedding IS NOT NULL) AS indexed,
+            (SELECT count(*) FROM medical_chunk WHERE status = 'ENABLED' AND (embedding_status IS NULL OR embedding_status != 'INDEXED' OR embedding IS NULL)) AS pending,
+            (SELECT count(*) FROM medical_chunk WHERE embedding_status = 'FAILED') AS failed,
+            (SELECT count(*) FROM v_rag_eligible_chunks) AS eligible
+    </select>
+
+</mapper>

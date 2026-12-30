@@ -1,0 +1,130 @@
+# ============================================================================
+# 医疗健康知识问答系统 · 管理后台服务（medical-qa-admin-service，端口 8081）
+# 运行期权威配置托管在 Nacos：medical-qa-admin-service.yaml（见 D:\medical-qa\nacos-config）
+# 本文件仅保留引导配置与离线兜底默认值。
+# ============================================================================
+server:
+  port: ${SERVER_PORT:8081}
+  tomcat:
+    threads:
+      max: 100
+
+spring:
+  application:
+    name: medical-qa-admin-service
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:}
+      password: ${NACOS_PASSWORD:}
+      discovery:
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        namespace: ${NACOS_NAMESPACE:}
+      config:
+        enabled: ${NACOS_CONFIG_ENABLED:true}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        namespace: ${NACOS_NAMESPACE:}
+        import-check:
+          enabled: false
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:medical_qa}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: ${DB_USER:medical_qa}
+    password: ${DB_PASSWORD}
+    hikari:
+      pool-name: MedicalQaAdminHikariPool
+      maximum-pool-size: 6
+      minimum-idle: 1
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 3s
+      lettuce:
+        pool:
+          enabled: true
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+    default-property-inclusion: non_null
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.medical.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      # 与网关一致：不向匿名探活返回组件明细（数据库/Redis/服务发现等）
+      show-details: never
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: medical-qa-admin-service
+    description: 管理后台服务（登录认证/系统信息/反馈审核）
+    version: 1.1.0
+    stage: phase-5-microservice
+
+# ---------------- 管理后台服务配置 ----------------
+medical:
+  # 仅用于 /system/info 展示（真正的大模型调用在 mini-service）
+  ai:
+    provider: ${AI_PROVIDER:mock}
+  knowledge:
+    auth:
+      token-ttl-seconds: 7200
+      # 初始化默认账号仅在显式开启且提供强口令时执行；生产环境保持关闭
+      init-admin: ${INIT_ADMIN:false}
+      default-admin-password: ${DEFAULT_ADMIN_PASSWORD:}
+      # AI 审核专用账号（仅在显式开启且提供强口令时创建；角色 AI_REVIEWER：知识库只读 + 提交审核结论）
+      init-reviewer: ${INIT_REVIEWER:false}
+      default-reviewer-username: ${DEFAULT_REVIEWER_USERNAME:ai_reviewer}
+      default-reviewer-password: ${DEFAULT_REVIEWER_PASSWORD:}
+      default-reviewer-role: ${DEFAULT_REVIEWER_ROLE:AI_REVIEWER}
+
+logging:
+  level:
+    root: INFO
+    com.medical: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
+---
+# 非 test profile 从 Nacos 加载 medical-qa-admin-service.yaml（优先级高于本文件）
+spring:
+  config:
+    activate:
+      on-profile: "!test"
+    import:
+      - optional:nacos:medical-qa-admin-service.yaml?serverAddr=${NACOS_SERVER_ADDR:127.0.0.1:8848}&group=${NACOS_GROUP:DEFAULT_GROUP}&refreshEnabled=true

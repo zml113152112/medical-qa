@@ -1,0 +1,24 @@
+# 本地中文语义 Embedding 服务镜像（构建上下文为 D:\medical-qa）
+# 模型 BAAI/bge-small-zh-v1.5 ONNX（91 MB，512 维）内置于镜像，完全离线运行
+FROM swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/python:3.11-slim
+
+ARG PIP_INDEX_URL=https://pypi.org/simple
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    TZ=Asia/Shanghai \
+    MODEL_DIR=/models/bge-small-zh \
+    EMBEDDING_MODEL_NAME=BAAI/bge-small-zh-v1.5
+
+WORKDIR /app
+COPY app/embedding-service/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" -r requirements.txt
+
+COPY app/embedding-service/app.py ./app.py
+COPY app/models/bge-small-zh /models/bge-small-zh
+
+EXPOSE 8090
+
+HEALTHCHECK --interval=15s --timeout=8s --start-period=40s --retries=12 \
+    CMD python -c "import json,urllib.request,sys; d=json.load(urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=5)); sys.exit(0 if d.get('status') == 'ok' else 1)"
+
+CMD ["python", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8090"]

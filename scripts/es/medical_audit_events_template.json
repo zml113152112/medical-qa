@@ -1,0 +1,47 @@
+{
+  "index_patterns": ["medical_audit_event-*"],
+  "priority": 210,
+  "version": 1,
+  "_meta": {
+    "description": "平台端操作日志索引模板：detail 已脱敏，不写 PostgreSQL；与 medical_chunk_v* 完全隔离",
+    "owner": "medical-qa",
+    "aliases": {
+      "read": "medical_audit_event_read",
+      "write": "medical_audit_event_write"
+    }
+  },
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "refresh_interval": "5s",
+      "max_result_window": 10000
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "event_id": { "type": "keyword", "ignore_above": 64 },
+        "operator": { "type": "keyword", "ignore_above": 64 },
+        "operation": { "type": "keyword", "ignore_above": 64 },
+        "target_type": { "type": "keyword", "ignore_above": 64 },
+        "target_id": { "type": "keyword", "ignore_above": 64 },
+        "detail_masked": {
+          "type": "text",
+          "analyzer": "ik_max_word",
+          "search_analyzer": "ik_smart",
+          "fields": { "raw": { "type": "keyword", "ignore_above": 512 } }
+        },
+        "service": { "type": "keyword", "ignore_above": 64 },
+        "role_code": { "type": "keyword", "ignore_above": 32 },
+        "http_method": { "type": "keyword", "ignore_above": 16 },
+        "request_path": { "type": "keyword", "ignore_above": 256 },
+        "status_code": { "type": "integer" },
+        "result": { "type": "keyword", "ignore_above": 16 },
+        "duration_ms": { "type": "integer" },
+        "ip": { "type": "keyword", "ignore_above": 64 },
+        "trace_id": { "type": "keyword", "ignore_above": 64 }
+      }
+    }
+  }
+}

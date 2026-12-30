@@ -1,0 +1,30 @@
+# 管理后台服务单元测试：H2 内存库，不依赖 Docker、Nacos、Redis
+spring:
+  datasource:
+    driver-class-name: org.h2.Driver
+    url: jdbc:h2:mem:medical_admin_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+
+medical:
+  ai:
+    provider: mock
+  knowledge:
+    auth:
+      # H2 无 sys_user 表，测试上下文跳过管理员初始化
+      init-admin: false
+
+logging:
+  level:
+    root: WARN
+    com.medical: INFO

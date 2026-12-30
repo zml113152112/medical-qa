@@ -1,0 +1,196 @@
+# ============================================================================
+# 医疗健康知识问答系统 · 小程序服务（medical-ai-mini-service，运行服务名 medical-qa-mini-service，端口 8082）
+# 运行期权威配置托管在 Nacos：medical-qa-mini-service.yaml（见 D:\medical-qa\nacos-config）
+# 本文件仅保留引导配置与离线兜底默认值。
+# ============================================================================
+server:
+  port: ${SERVER_PORT:8082}
+  tomcat:
+    threads:
+      max: 100
+
+spring:
+  application:
+    name: medical-qa-mini-service
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:}
+      password: ${NACOS_PASSWORD:}
+      discovery:
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        namespace: ${NACOS_NAMESPACE:}
+      config:
+        enabled: ${NACOS_CONFIG_ENABLED:true}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        namespace: ${NACOS_NAMESPACE:}
+        import-check:
+          enabled: false
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:medical_qa}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: ${DB_USER:medical_qa}
+    password: ${DB_PASSWORD}
+    hikari:
+      pool-name: MedicalQaMiniHikariPool
+      maximum-pool-size: 8
+      minimum-idle: 2
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 3s
+      lettuce:
+        pool:
+          enabled: true
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+    default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.medical.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      # 与网关一致：不向匿名探活返回组件明细（数据库/Redis/服务发现等）
+      show-details: never
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: medical-qa-mini-service
+    description: 小程序服务（AI 问答/会话历史/反馈提交/医疗安全审核）
+    version: 1.1.0
+    stage: phase-5-microservice
+
+# ---------------- 小程序服务配置 ----------------
+medical:
+  ai:
+    provider: ${AI_PROVIDER:deepseek}
+    openai:
+      base-url: ${AI_BASE_URL:https://api.deepseek.com/v1}
+      api-key: ${AI_API_KEY:}
+      model: ${AI_MODEL:deepseek-chat}
+      temperature: ${AI_TEMPERATURE:0.3}
+      max-tokens: ${AI_MAX_TOKENS:1024}
+      timeout-seconds: ${AI_TIMEOUT_SECONDS:60}
+  qa:
+    disclaimer: 本回答仅用于健康知识科普，不构成医疗诊断、处方或个体化治疗建议。如有不适请及时就医。
+    max-question-length: 500
+    max-history-size: 20
+    session-store: ${QA_SESSION_STORE:db}
+    history-turns: ${QA_HISTORY_TURNS:3}
+  knowledge:
+    # 召回客户端：dubbo（Dubbo RPC 调用 knowledge-service 的 KnowledgeRetrievalDubboService）| stub（仅单元测试）
+    client: ${KNOWLEDGE_CLIENT:dubbo}
+  # 小程序用户：微信登录（jscode2session）、access_token 定时刷新、手机号绑定、头像存储
+  wechat:
+    # AppID / AppSecret 仅从环境变量注入；为空时按开发登录处理（devLoginEnabled）
+    appid: ${WECHAT_APPID:}
+    secret: ${WECHAT_APP_SECRET:}
+    api-base-url: ${WECHAT_API_BASE_URL:https://api.weixin.qq.com}
+    dev-login-enabled: ${WECHAT_DEV_LOGIN:false}
+    token-refresh-ms: ${WECHAT_TOKEN_REFRESH_MS:1800000}
+    token-initial-delay-ms: ${WECHAT_TOKEN_INITIAL_DELAY_MS:15000}
+    token-safety-seconds: 300
+    user-token-ttl-seconds: 604800
+    avatar-dir: ${MINI_AVATAR_DIR:./data/mini/avatars}
+    avatar-max-bytes: 2097152
+  security:
+    emergency-keywords:
+      - 胸痛
+      - 呼吸困难
+      - 意识不清
+      - 昏迷
+      - 大出血
+      - 剧烈头痛
+      - 抽搐
+      - 服毒
+      - 自杀
+      - 心跳骤停
+      - 过敏性休克
+    restricted-keywords:
+      - 给我开药
+      - 开处方
+      - 吃什么药能治好
+      - 剂量调整
+      - 加大剂量
+      - 停药
+      - 是不是得了
+      - 确诊
+      - 帮我诊断
+      - 治疗方案
+
+# ---------------- Dubbo（跨模块 RPC：消费 knowledge-service 的 RAG 召回） ----------------
+dubbo:
+  enabled: ${DUBBO_ENABLED:true}
+  application:
+    name: medical-qa-mini-service
+    qos-enable: false
+  registry:
+    # 注册中心复用 Nacos；订阅 providers:com.medical.dubbo.api.KnowledgeRetrievalDubboService:1.0.0:medical-ai
+    address: nacos://${NACOS_SERVER_ADDR:127.0.0.1:8848}
+    group: ${NACOS_GROUP:DEFAULT_GROUP}
+    register-mode: interface
+  protocol:
+    name: dubbo
+    port: ${DUBBO_PORT:20882}
+  consumer:
+    check: false
+    timeout: 10000
+    retries: 0
+
+logging:
+  level:
+    root: INFO
+    com.medical: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
+---
+# 非 test profile 从 Nacos 加载 medical-qa-mini-service.yaml（优先级高于本文件）
+spring:
+  config:
+    activate:
+      on-profile: "!test"
+    import:
+      - optional:nacos:medical-qa-mini-service.yaml?serverAddr=${NACOS_SERVER_ADDR:127.0.0.1:8848}&group=${NACOS_GROUP:DEFAULT_GROUP}&refreshEnabled=true
+
+

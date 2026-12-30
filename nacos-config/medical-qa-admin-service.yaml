@@ -1,0 +1,101 @@
+# ============================================================================
+# Nacos 配置中心 · 管理后台服务配置（medical-qa-admin-service，端口 8081）
+# dataId: medical-qa-admin-service.yaml    group: DEFAULT_GROUP    namespace: public
+# 由 scripts/init-nacos-config.js（容器 nacos-init）自动发布；也可在 Nacos 控制台直接编辑发布。
+# 只服务管理后台（Vue3）：登录/登出/当前用户、系统健康与信息、管理员初始化、反馈审核列表。
+# ============================================================================
+server:
+  port: ${SERVER_PORT:8081}
+  tomcat:
+    threads:
+      max: 100
+  shutdown: graceful
+
+spring:
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:medical_qa}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: ${DB_USER:medical_qa}
+    password: ${DB_PASSWORD}
+    hikari:
+      pool-name: MedicalQaAdminHikariPool
+      maximum-pool-size: 6
+      minimum-idle: 1
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 3s
+      lettuce:
+        pool:
+          enabled: true
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+    default-property-inclusion: non_null
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.medical.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: medical-qa-admin-service
+    description: 管理后台服务（登录认证/系统信息/反馈审核）
+    version: 1.1.0
+    stage: phase-5-microservice
+
+# ---------------- 管理后台配置 ----------------
+medical:
+  # 仅用于 /system/info 展示；真实大模型调用在 mini-service
+  ai:
+    provider: ${AI_PROVIDER:mock}
+  knowledge:
+    auth:
+      token-ttl-seconds: 7200
+      # 默认账号初始化默认关闭；仅在显式提供强口令环境变量时按需开启
+      init-admin: ${INIT_ADMIN:false}
+      default-admin-password: ${DEFAULT_ADMIN_PASSWORD:}
+      # AI 审核专用账号（幂等：账号不存在时创建；角色 AI_REVIEWER = 知识库只读 + 提交审核结论）
+      init-reviewer: ${INIT_REVIEWER:false}
+      default-reviewer-username: ${DEFAULT_REVIEWER_USERNAME:ai_reviewer}
+      default-reviewer-password: ${DEFAULT_REVIEWER_PASSWORD:}
+      default-reviewer-role: ${DEFAULT_REVIEWER_ROLE:AI_REVIEWER}
+
+logging:
+  level:
+    root: INFO
+    com.medical: INFO
